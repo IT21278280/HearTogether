@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "103652842575",
+    "project_id": "heartogether-d783e",
+    "storage_bucket": "heartogether-d783e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:103652842575:android:6bf798245a187387e61e3a",
+        "android_client_info": {
+          "package_name": "com.example.heartogether_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCtVNQETIupUQAY-AlWQgUxLHXtsiOs_lY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

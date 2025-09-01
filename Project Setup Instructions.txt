@@ -1,0 +1,1021 @@
+# HearTogether – Flutter + Firebase (Mobile + Admin)
+
+A complete starter you can run, customize, and extend. It includes:
+
+- Flutter mobile app (Android/iOS/Web) for users
+- Flutter web **Admin Dashboard** for CRUD & moderation
+- Firebase backend (Auth, Firestore, Storage, Cloud Functions placeholder)
+- Accessibility features: Speech‑to‑text, haptics (vibration), auto‑captions for video calls (starter)
+- Multilingual (Sinhala / Tamil / English)
+
+> NOTE: This is a solid MVP scaffold designed to compile and run. Some advanced features (e.g., real-time call captions) are scaffolded with clear TODOs and a working baseline using `flutter_webrtc`. You can iterate safely.
+
+---
+
+## 0) Prerequisites
+- Flutter 3.22+
+- Dart 3+
+- Node.js 18+
+- Firebase CLI: `npm i -g firebase-tools`
+- FlutterFire CLI: `dart pub global activate flutterfire_cli`
+
+---
+
+## 1) Monorepo Directory Structure
+```
+heartogether/
+├─ apps/
+│  ├─ heartogether_app/              # User mobile app (Android/iOS/Web)
+│  └─ heartogether_admin/            # Admin web app (Flutter Web)
+├─ firebase/
+│  ├─ firestore.indexes.json
+│  ├─ firestore.rules
+│  └─ storage.rules
+├─ functions/                        # (Optional) Cloud Functions starter
+│  ├─ package.json
+│  └─ index.js
+└─ README.md
+```
+
+---
+
+## 2) Create projects (Terminal)
+```bash
+# 1) Create monorepo folders
+mkdir -p heartogether/apps && cd heartogether/apps
+
+# 2) Create Flutter apps
+flutter create heartogether_app
+flutter create --platforms=web heartogether_admin
+
+# 3) Add packages to both apps
+cd heartogether_app
+flutter pub add firebase_core firebase_auth cloud_firestore firebase_storage firebase_messaging
+flutter pub add flutter_localizations intl google_fonts
+flutter pub add go_router riverpod flutter_riverpod
+flutter pub add freezed_annotation json_annotation build_runner freezed json_serializable
+flutter pub add lottie animations
+flutter pub add speech_to_text flutter_tts vibration
+flutter pub add flutter_webrtc permission_handler uuid
+
+# Web support (optional)
+flutter config --enable-web
+
+cd ../heartogether_admin
+flutter pub add firebase_core firebase_auth cloud_firestore firebase_storage
+flutter pub add flutter_localizations intl google_fonts go_router riverpod flutter_riverpod
+flutter pub add data_table_2
+
+cd ../..
+
+# 4) Initialize Firebase (one project for both apps)
+firebase login
+firebase projects:create heartogether-prod
+firebase use heartogether-prod
+
+# 5) Configure FlutterFire for each app (run inside each app folder)
+cd apps/heartogether_app
+flutterfire configure --project=heartogether-prod --platforms=android,ios,web
+
+cd ../heartogether_admin
+flutterfire configure --project=heartogether-prod --platforms=web
+
+cd ../../
+
+# 6) Copy security rules
+cp firebase/firestore.rules .
+cp firebase/storage.rules .
+```
+
+---
+
+## 3) Firebase: Firestore Data Model (Collections)
+```
+users/{uid}
+  - displayName, photoUrl, dob, gender, location
+  - hearingLevel: "mild|moderate|severe"
+  - bio, education, job
+  - languages: ["si","ta","en"]
+  - preferences: { ageMin, ageMax, locationRadiusKm, gender, horoscope?:string }
+  - verified:boolean, createdAt, updatedAt
+
+profiles/{uid} (denormalized public subset for search)
+  - name, age, job, city, photoUrl, hearingLevel, shortBio
+
+matches/{uid}/likes/{otherUid}
+matches/{uid}/likedBy/{otherUid}
+conversations/{convId}
+  - members: [uidA, uidB], lastMessage, updatedAt
+  messages/{messageId}
+    - senderId, text, voiceUrl?, sttText?, timestamp
+
+community_posts/{postId}
+  - authorId, title, body, tags, createdAt
+
+reports/{id}
+  - type: 'user'|'message'|'post', targetId, reason, reporterId, createdAt, status
+
+calls/{callId}
+  - members:[uidA, uidB], sdp, candidates, isActive, createdAt
+```
+
+---
+
+## 4) Firestore Security Rules (MVP)
+_File: `firebase/firestore.rules`_
+```rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(uid);
+      allow update, delete: if isOwner(uid);
+    }
+
+    match /profiles/{uid} {
+      allow read: if true; // public browse
+      allow write: if isOwner(uid);
+    }
+
+    match /matches/{uid}/{sub=**} {
+      allow read, write: if isOwner(uid);
+    }
+
+    match /conversations/{convId} {
+      allow read, write: if isSignedIn() && request.auth.uid in resource.data.members;
+      match /messages/{msgId} {
+        allow read, write: if isSignedIn();
+      }
+    }
+
+    match /community_posts/{postId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && request.auth.uid == resource.data.authorId;
+    }
+
+    match /reports/{id} {
+      allow create: if isSignedIn();
+      allow read, update: if isSignedIn(); // tighten for admin with custom claims in prod
+    }
+
+    match /calls/{callId} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}
+```
+
+---
+
+## 5) Storage Rules (MVP)
+_File: `firebase/storage.rules`_
+```
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /user_uploads/{uid}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+
+---
+
+## 6) `apps/heartogether_app/pubspec.yaml` (key parts)
+```yaml
+name: heartogether_app
+description: HearTogether – Inclusive matrimony/dating app
+publish_to: 'none'
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.19.0
+  google_fonts: ^6.2.1
+  go_router: ^14.2.0
+  riverpod: ^2.5.1
+  flutter_riverpod: ^2.5.1
+  firebase_core: ^3.3.0
+  firebase_auth: ^5.1.2
+  cloud_firestore: ^5.2.1
+  firebase_storage: ^12.1.2
+  firebase_messaging: ^15.1.2
+  lottie: ^3.1.2
+  animations: ^2.0.11
+  speech_to_text: ^6.6.0
+  flutter_tts: ^4.0.2
+  vibration: ^1.8.4
+  flutter_webrtc: ^0.11.7
+  permission_handler: ^11.3.1
+  uuid: ^4.4.2
+  freezed_annotation: ^2.4.4
+  json_annotation: ^4.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  build_runner: ^2.4.11
+  freezed: ^2.5.7
+  json_serializable: ^6.8.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/lottie/
+```
+
+> Add placeholder assets: `assets/images/bg.jpg`, `assets/lottie/heart.json`.
+
+---
+
+## 7) Theming & Palette
+**Colors:** Deep Blue `#0A2647`, Sky `#2C74B3`, Gold `#F4C430`, Off-White `#F7F8FA`, Slate `#5C6B73`.
+
+_File: `apps/heartogether_app/lib/theme/app_theme.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+class AppTheme {
+  static const deepBlue = Color(0xFF0A2647);
+  static const sky = Color(0xFF2C74B3);
+  static const gold = Color(0xFFF4C430);
+  static const offWhite = Color(0xFFF7F8FA);
+  static const slate = Color(0xFF5C6B73);
+
+  static ThemeData light() {
+    final base = ThemeData.light(useMaterial3: true);
+    return base.copyWith(
+      colorScheme: ColorScheme.fromSeed(seedColor: sky, primary: sky, secondary: gold),
+      scaffoldBackgroundColor: offWhite,
+      textTheme: GoogleFonts.nunitoTextTheme(base.textTheme).apply(bodyColor: deepBlue, displayColor: deepBlue),
+      appBarTheme: const AppBarTheme(centerTitle: true, elevation: 0),
+      cardTheme: CardTheme(
+        elevation: 1,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        filled: true,
+        fillColor: Colors.white,
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 8) Localization (Sinhala / Tamil / English)
+- Use Flutter gen-l10n or simple map for MVP.
+
+_File: `apps/heartogether_app/lib/l10n/strings.dart`_
+```dart
+class L {
+  final String code;
+  L(this.code);
+  static const si = 'si';
+  static const ta = 'ta';
+  static const en = 'en';
+
+  String t(String key) => _map[code]?[key] ?? _map[en]![key] ?? key;
+}
+
+final _map = <String, Map<String, String>>{
+  'en': {
+    'app_name': 'HearTogether',
+    'welcome_title': 'Find your life partner with trust',
+    'get_started': 'Get Started',
+    'signin': 'Sign In',
+    'signup': 'Create Account',
+    'language': 'Language',
+  },
+  'si': {
+    'app_name': 'HearTogether',
+    'welcome_title': 'විශ්වාසයෙන් ඔබේ ජීවිත සහකාරයා සොයන්න',
+    'get_started': 'ආරම්භ කරන්න',
+    'signin': 'සිගින් වෙමු',
+    'signup': 'ගිණුමක් සාදන්න',
+    'language': 'භාෂාව',
+  },
+  'ta': {
+    'app_name': 'HearTogether',
+    'welcome_title': 'நம்பிக்கையுடன் உங்கள் வாழ்க்கை துணையைத் தேடுங்கள்',
+    'get_started': 'தொடங்கு',
+    'signin': 'உள் நுழைய',
+    'signup': 'கணக்கு உருவாக்க',
+    'language': 'மொழி',
+  },
+};
+```
+
+---
+
+## 9) App entry, Routing, Providers
+_File: `apps/heartogether_app/lib/main.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'theme/app_theme.dart';
+import 'l10n/strings.dart';
+import 'router.dart';
+import 'firebase_options.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(const ProviderScope(child: HearTogetherApp()));
+}
+
+class LangNotifier extends StateNotifier<String> {
+  LangNotifier() : super(L.en);
+  void setLang(String c) => state = c;
+}
+final langProvider = StateNotifierProvider<LangNotifier, String>((ref) => LangNotifier());
+
+class HearTogetherApp extends ConsumerWidget {
+  const HearTogetherApp({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      title: 'HearTogether',
+      theme: AppTheme.light(),
+      routerConfig: buildRouter(ref),
+      locale: Locale(lang),
+      supportedLocales: const [Locale('en'), Locale('si'), Locale('ta')],
+    );
+  }
+}
+```
+
+_File: `apps/heartogether_app/lib/router.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'screens/welcome_screen.dart';
+import 'screens/auth/signin_screen.dart';
+import 'screens/auth/signup_screen.dart';
+import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/home/home_shell.dart';
+
+GoRouter buildRouter(WidgetRef ref) {
+  return GoRouter(
+    initialLocation: '/',
+    routes: [
+      GoRoute(path: '/', builder: (_, __) => const WelcomeScreen()),
+      GoRoute(path: '/signin', builder: (_, __) => const SignInScreen()),
+      GoRoute(path: '/signup', builder: (_, __) => const SignUpScreen()),
+      GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingScreen()),
+      GoRoute(path: '/home', builder: (_, __) => const HomeShell()),
+    ],
+  );
+}
+```
+
+---
+
+## 10) Auth Service (Firebase)
+_File: `apps/heartogether_app/lib/services/auth_service.dart`_
+```dart
+import 'package:firebase_auth/firebase_auth.dart';
+
+class AuthService {
+  final _auth = FirebaseAuth.instance;
+
+  Stream<User?> authState() => _auth.authStateChanges();
+
+  Future<UserCredential> signInEmail(String email, String password) =>
+      _auth.signInWithEmailAndPassword(email: email, password: password);
+
+  Future<UserCredential> signUpEmail(String email, String password) =>
+      _auth.createUserWithEmailAndPassword(email: email, password: password);
+
+  Future<void> signOut() => _auth.signOut();
+}
+```
+
+---
+
+## 11) Welcome + Language Toggle
+_File: `apps/heartogether_app/lib/screens/welcome_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../l10n/strings.dart';
+import '../main.dart';
+import 'package:go_router/go_router.dart';
+
+class WelcomeScreen extends ConsumerWidget {
+  const WelcomeScreen({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lang = ref.watch(langProvider);
+    final l = L(lang);
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset('assets/images/bg.jpg', fit: BoxFit.cover),
+          Container(color: Colors.black.withOpacity(0.35)),
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l.t('app_name'), style: Theme.of(context).textTheme.displaySmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 12),
+                  Text(l.t('welcome_title'), textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white)),
+                  const SizedBox(height: 24),
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: L.si, label: Text('සිං'), tooltip: 'Sinhala'),
+                      ButtonSegment(value: L.ta, label: Text('தமிழ்'), tooltip: 'Tamil'),
+                      ButtonSegment(value: L.en, label: Text('EN'), tooltip: 'English'),
+                    ],
+                    selected: {lang},
+                    onSelectionChanged: (s) => ref.read(langProvider.notifier).setLang(s.first),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FilledButton(onPressed: () => context.go('/signin'), child: Text(l.t('signin'))),
+                      const SizedBox(width: 12),
+                      OutlinedButton(onPressed: () => context.go('/signup'), child: Text(l.t('signup'))),
+                    ],
+                  )
+                ],
+              ),
+            ),
+          )
+        ],
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 12) Onboarding (Profile Creation)
+_File: `apps/heartogether_app/lib/screens/onboarding/onboarding_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({super.key});
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _job = TextEditingController();
+  String _hearing = 'moderate';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Create Profile')),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            children: [
+              Row(children:[
+                CircleAvatar(radius: 40, backgroundImage: const AssetImage('assets/images/bg.jpg')),
+                const SizedBox(width: 12),
+                ElevatedButton.icon(onPressed: (){}, icon: const Icon(Icons.upload), label: const Text('Upload Photo')),
+              ]),
+              const SizedBox(height: 16),
+              TextFormField(controller: _name, decoration: const InputDecoration(labelText: 'Full Name')), 
+              const SizedBox(height: 8),
+              TextFormField(controller: _job, decoration: const InputDecoration(labelText: 'Job / Education')), 
+              const SizedBox(height: 8),
+              DropdownButtonFormField(
+                value: _hearing,
+                decoration: const InputDecoration(labelText: 'Hearing Level'),
+                items: const [
+                  DropdownMenuItem(value:'mild', child: Text('Mild')),
+                  DropdownMenuItem(value:'moderate', child: Text('Moderate')),
+                  DropdownMenuItem(value:'severe', child: Text('Severe')),
+                ],
+                onChanged: (v){ setState(()=> _hearing = v!); },
+              ),
+              const SizedBox(height: 8),
+              FilledButton(onPressed:(){ if(_formKey.currentState!.validate()){ context.go('/home'); } }, child: const Text('Continue'))
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 13) Home Shell with Tabs (Discover / Chat / Community / Profile)
+_File: `apps/heartogether_app/lib/screens/home/home_shell.dart`_
+```dart
+import 'package:flutter/material.dart';
+import '../match/discover_screen.dart';
+import '../chat/chat_list_screen.dart';
+import '../community/community_screen.dart';
+import '../profile/profile_screen.dart';
+
+class HomeShell extends StatefulWidget { const HomeShell({super.key}); @override State<HomeShell> createState()=>_HomeShellState(); }
+class _HomeShellState extends State<HomeShell>{
+  int index = 0;
+  @override
+  Widget build(BuildContext context){
+    final pages = const [DiscoverScreen(), ChatListScreen(), CommunityScreen(), ProfileScreen()];
+    return Scaffold(
+      body: AnimatedSwitcher(duration: const Duration(milliseconds: 300), child: pages[index]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: (i)=> setState(()=> index=i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.favorite_outline), selectedIcon: Icon(Icons.favorite), label: 'Discover'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Chats'),
+          NavigationDestination(icon: Icon(Icons.groups_2_outlined), selectedIcon: Icon(Icons.groups_2), label: 'Community'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+        ],
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 14) Discover (Modern Cards + Like/Skip)
+_File: `apps/heartogether_app/lib/screens/match/discover_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+
+class DiscoverScreen extends StatelessWidget {
+  const DiscoverScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Discover')),
+      body: PageView.builder(
+        controller: PageController(viewportFraction: 0.9),
+        itemBuilder: (_, i){
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: Stack(fit: StackFit.expand, children: [
+                Image.asset('assets/images/bg.jpg', fit: BoxFit.cover),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Colors.black.withOpacity(0.7), Colors.transparent])
+                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Nadee, 27 • Software Engineer', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+                      const SizedBox(height: 4),
+                      Text('Colombo • Moderate hearing • Loves books & travel', style: TextStyle(color: Colors.white.withOpacity(0.9))),
+                      const SizedBox(height: 12),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        FilledButton.tonal(onPressed:(){}, child: const Text('Skip')),
+                        FilledButton(onPressed:(){}, child: const Text('Like ❤')),
+                      ])
+                    ]),
+                  ),
+                )
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 15) Chat List + Chat Screen with STT & TTS
+_File: `apps/heartogether_app/lib/screens/chat/chat_list_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'chat_screen.dart';
+
+class ChatListScreen extends StatelessWidget {
+  const ChatListScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chats')),
+      body: ListView.separated(
+        itemCount: 5,
+        separatorBuilder: (_, __) => const Divider(height: 1),
+        itemBuilder: (_, i) => ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.person)),
+          title: const Text('Nadee'),
+          subtitle: const Text('See you soon!'),
+          onTap: ()=> Navigator.push(context, MaterialPageRoute(builder:(_)=> const ChatScreen())),
+        ),
+      ),
+    );
+  }
+}
+```
+
+_File: `apps/heartogether_app/lib/screens/chat/chat_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:vibration/vibration.dart';
+
+class ChatScreen extends StatefulWidget { const ChatScreen({super.key}); @override State<ChatScreen> createState()=>_ChatScreenState(); }
+class _ChatScreenState extends State<ChatScreen>{
+  final _controller = TextEditingController();
+  final _messages = <String>[];
+  late stt.SpeechToText _stt;
+  final _tts = FlutterTts();
+
+  @override void initState(){
+    super.initState();
+    _stt = stt.SpeechToText();
+  }
+
+  Future<void> _startSTT() async {
+    bool available = await _stt.initialize();
+    if (available) {
+      await _stt.listen(onResult: (r){
+        setState(()=> _controller.text = r.recognizedWords);
+      });
+    }
+  }
+  Future<void> _stopSTT() async { await _stt.stop(); }
+
+  Future<void> _speak(String t) async { await _tts.speak(t); }
+
+  void _send(){
+    if(_controller.text.trim().isEmpty) return;
+    _messages.add(_controller.text.trim());
+    _controller.clear();
+    Vibration.hasVibrator().then((v){ if(v == true) Vibration.vibrate(duration: 35); });
+    setState((){});
+  }
+
+  @override
+  Widget build(BuildContext context){
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chat')),
+      body: Column(children:[
+        Expanded(child: ListView.builder(
+          reverse: true,
+          itemCount: _messages.length,
+          itemBuilder: (_, i){
+            final m = _messages[_messages.length-1-i];
+            return Align(
+              alignment: Alignment.centerRight,
+              child: Card(margin: const EdgeInsets.all(8), child: Padding(padding: const EdgeInsets.all(12), child: Text(m))),
+            );
+          },
+        )),
+        Padding(
+          padding: const EdgeInsets.all(8.0),
+          child: Row(children:[
+            IconButton(icon: const Icon(Icons.mic), onPressed: _startSTT),
+            Expanded(child: TextField(controller: _controller, decoration: const InputDecoration(hintText: 'Type a message'))),
+            IconButton(icon: const Icon(Icons.volume_up), onPressed: ()=> _speak(_controller.text)),
+            IconButton(icon: const Icon(Icons.send), onPressed: _send),
+          ]),
+        )
+      ])
+    );
+  }
+}
+```
+
+---
+
+## 16) Community Section
+_File: `apps/heartogether_app/lib/screens/community/community_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+
+class CommunityScreen extends StatelessWidget {
+  const CommunityScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Community')),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: List.generate(6, (i) => Card(
+          child: ListTile(
+            title: Text('Article ${i+1}: Tips for Marriage'),
+            subtitle: const Text('Respect, communication, and kindness…'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: (){},
+          ),
+        )),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: (){},
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 17) Profile Screen
+_File: `apps/heartogether_app/lib/screens/profile/profile_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Profile')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: const [
+          ListTile(leading: Icon(Icons.verified_user), title: Text('Verified Profile'), subtitle: Text('Upload NIC to verify')),
+          ListTile(leading: Icon(Icons.language), title: Text('Languages'), subtitle: Text('Sinhala, English')),
+          ListTile(leading: Icon(Icons.hearing), title: Text('Hearing Level'), subtitle: Text('Moderate')),
+          ListTile(leading: Icon(Icons.settings), title: Text('Settings & Privacy')),
+        ],
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 18) Video Calls (starter) with `flutter_webrtc`
+_File: `apps/heartogether_app/lib/screens/call/call_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+class CallScreen extends StatefulWidget { const CallScreen({super.key}); @override State<CallScreen> createState()=>_CallScreenState(); }
+class _CallScreenState extends State<CallScreen>{
+  final _local = RTCVideoRenderer();
+  final _remote = RTCVideoRenderer();
+  @override void initState(){ super.initState(); _local.initialize(); _remote.initialize(); }
+  @override void dispose(){ _local.dispose(); _remote.dispose(); super.dispose(); }
+  @override Widget build(BuildContext context){
+    return Scaffold(
+      appBar: AppBar(title: const Text('Video Call')),
+      body: Column(children:[
+        Expanded(child: RTCVideoView(_remote)),
+        SizedBox(height: 160, child: RTCVideoView(_local, mirror: true)),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children:[
+          FilledButton(onPressed: (){ /* TODO: start call */ }, child: const Text('Start')),
+          const SizedBox(width: 12),
+          FilledButton.tonal(onPressed: (){ /* TODO: hang up */ }, child: const Text('Hang Up')),
+        ])
+      ]),
+    );
+  }
+}
+```
+> **Auto‑captions plan:** Send outbound/received audio to a Cloud Function / on‑device STT stream and render as subtitles. Start with `speech_to_text` for local captions and upgrade later.
+
+---
+
+## 19) Admin Dashboard (Flutter Web)
+### Routing & Shell
+_File: `apps/heartogether_admin/lib/main.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'router.dart';
+import 'firebase_options.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  runApp(const ProviderScope(child: AdminApp()));
+}
+
+class AdminApp extends StatelessWidget {
+  const AdminApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp.router(
+    title: 'HearTogether Admin',
+    routerConfig: buildRouter(),
+    theme: ThemeData(useMaterial3: true, colorSchemeSeed: const Color(0xFF0A2647)),
+    debugShowCheckedModeBanner: false,
+  );
+}
+```
+
+_File: `apps/heartogether_admin/lib/router.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'screens/dashboard_screen.dart';
+import 'screens/users_screen.dart';
+import 'screens/posts_screen.dart';
+
+GoRouter buildRouter() => GoRouter(
+  initialLocation: '/',
+  routes: [
+    GoRoute(path: '/', builder: (_, __) => const DashboardScreen()),
+    GoRoute(path: '/users', builder: (_, __) => const UsersScreen()),
+    GoRoute(path: '/posts', builder: (_, __) => const PostsScreen()),
+  ],
+);
+```
+
+_File: `apps/heartogether_admin/lib/screens/dashboard_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+
+class DashboardScreen extends StatelessWidget {
+  const DashboardScreen({super.key});
+  @override
+  Widget build(BuildContext context){
+    return Scaffold(
+      appBar: AppBar(title: const Text('Admin Dashboard')),
+      body: GridView.count(crossAxisCount: 3, padding: const EdgeInsets.all(16), children: const [
+        _Tile(title: 'Users', icon: Icons.people, route: '/users'),
+        _Tile(title: 'Community Posts', icon: Icons.forum, route: '/posts'),
+        _Tile(title: 'Reports', icon: Icons.report, route: '/reports'),
+      ]),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  final String title; final IconData icon; final String route;
+  const _Tile({required this.title, required this.icon, required this.route});
+  @override Widget build(BuildContext context)=> Card(child: InkWell(
+    onTap: ()=> Navigator.pushNamed(context, route),
+    child: Center(child: Column(mainAxisSize: MainAxisSize.min, children:[Icon(icon, size: 42), const SizedBox(height: 8), Text(title)])),
+  ));
+}
+```
+
+_File: `apps/heartogether_admin/lib/screens/users_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class UsersScreen extends StatelessWidget {
+  const UsersScreen({super.key});
+  @override
+  Widget build(BuildContext context){
+    return Scaffold(
+      appBar: AppBar(title: const Text('Users')),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance.collection('users').snapshots(),
+        builder: (c, s){
+          if(!s.hasData) return const Center(child: CircularProgressIndicator());
+          final docs = s.data!.docs;
+          return SingleChildScrollView(
+            child: DataTable(columns: const [
+              DataColumn(label: Text('Name')),
+              DataColumn(label: Text('Email')),
+              DataColumn(label: Text('Hearing')),
+              DataColumn(label: Text('Verified')),
+              DataColumn(label: Text('Actions')),
+            ], rows: [
+              for(final d in docs) DataRow(cells: [
+                DataCell(Text((d['displayName']??'') as String)),
+                DataCell(Text((d['email']??'') as String? ?? '')),
+                DataCell(Text((d['hearingLevel']??'') as String)),
+                DataCell(Icon((d['verified']??false) ? Icons.verified : Icons.verified_outlined)),
+                DataCell(Row(children:[
+                  IconButton(icon: const Icon(Icons.edit), onPressed: (){}),
+                  IconButton(icon: const Icon(Icons.delete), onPressed: () async { await d.reference.delete(); }),
+                ])),
+              ])
+            ]),
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () async {
+          await FirebaseFirestore.instance.collection('users').add({'displayName':'Sample','email':'sample@mail.com','hearingLevel':'moderate','verified':false});
+        },
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
+```
+
+_File: `apps/heartogether_admin/lib/screens/posts_screen.dart`_
+```dart
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+class PostsScreen extends StatelessWidget {
+  const PostsScreen({super.key});
+  @override
+  Widget build(BuildContext context){
+    final ref = FirebaseFirestore.instance.collection('community_posts');
+    return Scaffold(
+      appBar: AppBar(title: const Text('Community Posts')),
+      body: StreamBuilder(
+        stream: ref.snapshots(),
+        builder: (context, snapshot){
+          if(!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final docs = (snapshot.data as QuerySnapshot).docs;
+          return ListView.builder(
+            itemCount: docs.length,
+            itemBuilder: (_, i){
+              final d = docs[i];
+              return Card(child: ListTile(
+                title: Text(d['title']??''),
+                subtitle: Text(d['body']??''),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children:[
+                  IconButton(icon: const Icon(Icons.edit), onPressed: (){}),
+                  IconButton(icon: const Icon(Icons.delete), onPressed: () async { await d.reference.delete(); }),
+                ]),
+              ));
+            },
+          );
+        },
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () async { await ref.add({'title':'New Post','body':'Body','createdAt':DateTime.now()}); },
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
+```
+
+---
+
+## 20) Run it
+```bash
+# Mobile app
+cd apps/heartogether_app
+flutter pub get
+flutter run -d chrome   # or -d android
+
+# Admin web
+cd ../heartogether_admin
+flutter pub get
+flutter run -d chrome
+```
+
+---
+
+## 21) A→Z Checklist
+1. Create Firebase project & enable Email/Password + (Phone optional)
+2. Configure FlutterFire for both apps
+3. Add assets (bg image, lottie) and `flutter pub get`
+4. Run mobile app → complete onboarding flow → land on Home tabs
+5. Test Chat screen STT/TTS and vibration
+6. Open Admin → add/edit users & posts
+7. Tighten security rules (add admin custom claims later)
+8. Add push notifications (Firebase Messaging) for likes/matches/messages
+9. Implement real Firestore match logic and chat collections
+10. Wire up `flutter_webrtc` (signaling using Firestore `calls` coll.)
+
+---
+
+## 22) Next Up (Enhancements)
+- AI matchmaking (Cloud Functions) based on preferences & behavior
+- Image moderation (Vision API) and toxicity filter for messages
+- Phone/NIC verification and badge
+- Event/Meetups module for community
+- In‑app subscriptions (boost profile / advanced filters)
+
+---
+
+This scaffold is ready for you to run and extend. Replace placeholders, connect collections, and iterate feature by feature confidently.
