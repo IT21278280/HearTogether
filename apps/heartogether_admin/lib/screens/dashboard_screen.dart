@@ -1,277 +1,299 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../theme/admin_theme.dart';
+import '../services/admin_firebase_service.dart';
+import '../services/auth_service.dart';
+import '../models/admin_models.dart';
+import '../widgets/admin_widgets.dart';
 
-class DashboardScreen extends StatelessWidget {
+class NavigationItem {
+  final String title;
+  final IconData icon;
+  final String route;
+
+  NavigationItem(this.title, this.icon, this.route);
+}
+
+class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
   
   @override
-  Widget build(BuildContext context){
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  int _selectedIndex = 0;
+  
+  final List<NavigationItem> _navigationItems = [
+    NavigationItem('Dashboard', Icons.dashboard, '/dashboard'),
+    NavigationItem('Users', Icons.people, '/users'),
+    NavigationItem('Matches', Icons.favorite, '/matches'),
+    NavigationItem('Posts', Icons.forum, '/posts'),
+    NavigationItem('Reports', Icons.report, '/reports'),
+    NavigationItem('Analytics', Icons.analytics, '/analytics'),
+    NavigationItem('Settings', Icons.settings, '/settings'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
     final isDesktop = AdminTheme.isDesktop(context);
-    final padding = AdminTheme.getResponsivePadding(context);
-    final columns = AdminTheme.getResponsiveColumns(context);
     
+    if (isDesktop) {
+      return _buildDesktopLayout();
+    } else {
+      return _buildMobileLayout();
+    }
+  }
+
+  Widget _buildLogoutButton() {
+    return PopupMenuButton<String>(
+      icon: CircleAvatar(
+        backgroundColor: AdminTheme.primaryColor.withValues(alpha: 0.1),
+        child: Icon(
+          Icons.person,
+          color: AdminTheme.primaryColor,
+          size: 20,
+        ),
+      ),
+      onSelected: (value) async {
+        if (value == 'logout') {
+          await _handleLogout();
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: 'profile',
+          child: Row(
+            children: [
+              Icon(Icons.person, color: AdminTheme.primaryColor, size: 20),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AdminAuthService.currentUser?.displayName ?? 'Admin',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                    AdminAuthService.currentUser?.email ?? 'admin@heartogether.com',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem(
+          value: 'logout',
+          child: Row(
+            children: [
+              Icon(Icons.logout, color: Colors.red, size: 20),
+              SizedBox(width: 12),
+              Text(
+                'Logout',
+                style: TextStyle(color: Colors.red),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _handleLogout() async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm Logout'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout == true && mounted) {
+      try {
+        await AdminAuthService.signOut();
+        if (mounted) {
+          context.go('/login');
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Logout failed: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Widget _buildDesktopLayout() {
     return Scaffold(
+      backgroundColor: AdminTheme.lightGray,
+      body: Row(
+        children: [
+          _buildSidebar(),
+          Expanded(
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: AdminTheme.backgroundGradient,
+              ),
+              child: _buildMainContent(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileLayout() {
+    return Scaffold(
+      backgroundColor: AdminTheme.lightGray,
+      appBar: _buildAppBar(),
+      drawer: _buildDrawer(),
       body: Container(
         decoration: const BoxDecoration(
           gradient: AdminTheme.backgroundGradient,
         ),
-        child: CustomScrollView(
-          slivers: [
-            // Enhanced App Bar
-            SliverAppBar(
-              expandedHeight: isDesktop ? 200 : 160,
-              floating: false,
-              pinned: true,
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-              flexibleSpace: FlexibleSpaceBar(
-                title: Text(
-                  'HearTogether Admin',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                background: Container(
-                  decoration: const BoxDecoration(
-                    gradient: AdminTheme.primaryGradient,
-                  ),
-                  child: Stack(
-                    children: [
-                      // Decorative elements
-                      Positioned(
-                        right: -100,
-                        top: -100,
-                        child: Container(
-                          width: 300,
-                          height: 300,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.grey.withValues(alpha: 0.1),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: -50,
-                        bottom: -50,
-                        child: Container(
-                          width: 200,
-                          height: 200,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AdminTheme.buccaneer.withValues(alpha: 0.8),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+        child: _buildMainContent(),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      title: Text(
+        'HearTogether Admin',
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          color: AdminTheme.black,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      backgroundColor: AdminTheme.white,
+      foregroundColor: AdminTheme.black,
+      elevation: 2,
+      shadowColor: AdminTheme.black.withValues(alpha: 0.1),
+      actions: [
+        _buildLogoutButton(),
+        const SizedBox(width: 16),
+      ],
+    );
+  }
+
+  Widget _buildDrawer() {
+    return Drawer(
+      child: Container(
+        decoration: const BoxDecoration(
+          gradient: AdminTheme.primaryGradient,
+        ),
+        child: Column(
+          children: [
+            Container(
+              decoration: const BoxDecoration(
+                gradient: AdminTheme.lightGradient,
+              ),
+              child: const Column(
               ),
             ),
-            
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.all(padding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Stats Cards Section
-                    Text(
-                      'Overview',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    
-                    // Responsive Stats Grid
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (constraints.maxWidth > AdminTheme.tabletBreakpoint) {
-                          return const Row(
+            Expanded(
+              child: ListView.builder(
+                itemCount: _navigationItems.length,
+                itemBuilder: (context, index) {
+                  final item = _navigationItems[index];
+                  return ListTile(
+                    leading: Icon(item.icon, color: Colors.white),
+                    title: Text(item.title, style: const TextStyle(color: Colors.white)),
+                    selected: _selectedIndex == index,
+                    selectedTileColor: Colors.white.withValues(alpha: 0.1),
+                    onTap: () {
+                      setState(() => _selectedIndex = index);
+                      context.go(item.route);
+                      Navigator.pop(context);
+                    },
+                  );
+                },
+              ),
+            ),
+            // Admin info and logout section for mobile
+            Container(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  const Divider(color: Colors.white24),
+                  // Admin info section
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: Colors.white.withValues(alpha: 0.2),
+                          radius: 16,
+                          child: Icon(
+                            Icons.person,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: _EnhancedStatsCard(
-                                title: 'Total Users', 
-                                value: '1,234', 
-                                icon: Icons.people,
-                                gradient: AdminTheme.primaryGradient,
-                                trend: '+12%',
-                              )),
-                              SizedBox(width: 20),
-                              Expanded(child: _EnhancedStatsCard(
-                                title: 'Active Matches', 
-                                value: '456', 
-                                icon: Icons.favorite,
-                                gradient: LinearGradient(
-                                  colors: [AdminTheme.cadillac, AdminTheme.goldenGrass],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
+                              Text(
+                                AdminAuthService.currentUser?.displayName ?? 'Admin',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                 ),
-                                trend: '+8%',
-                              )),
-                              SizedBox(width: 20),
-                              Expanded(child: _EnhancedStatsCard(
-                                title: 'Community Posts', 
-                                value: '89', 
-                                icon: Icons.forum,
-                                gradient: AdminTheme.goldGradient,
-                                trend: '+24%',
-                              )),
-                              SizedBox(width: 20),
-                              Expanded(child: _EnhancedStatsCard(
-                                title: 'Reports', 
-                                value: '12', 
-                                icon: Icons.report,
-                                gradient: LinearGradient(
-                                  colors: [AdminTheme.buccaneer, AdminTheme.lividBrown],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                trend: '-3%',
-                              )),
-                            ],
-                          );
-                        } else {
-                          return const Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(child: _EnhancedStatsCard(
-                                    title: 'Total Users', 
-                                    value: '1,234', 
-                                    icon: Icons.people,
-                                    gradient: AdminTheme.primaryGradient,
-                                    trend: '+12%',
-                                  )),
-                                  SizedBox(width: 16),
-                                  Expanded(child: _EnhancedStatsCard(
-                                    title: 'Active Matches', 
-                                    value: '456', 
-                                    icon: Icons.favorite,
-                                    gradient: LinearGradient(
-                                      colors: [AdminTheme.cadillac, AdminTheme.goldenGrass],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    trend: '+8%',
-                                  )),
-                                ],
                               ),
-                              SizedBox(height: 16),
-                              Row(
-                                children: [
-                                  Expanded(child: _EnhancedStatsCard(
-                                    title: 'Community Posts', 
-                                    value: '89', 
-                                    icon: Icons.forum,
-                                    gradient: AdminTheme.goldGradient,
-                                    trend: '+24%',
-                                  )),
-                                  SizedBox(width: 16),
-                                  Expanded(child: _EnhancedStatsCard(
-                                    title: 'Reports', 
-                                    value: '12', 
-                                    icon: Icons.report,
-                                    gradient: LinearGradient(
-                                      colors: [AdminTheme.buccaneer, AdminTheme.lividBrown],
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                    ),
-                                    trend: '-3%',
-                                  )),
-                                ],
+                              Text(
+                                AdminAuthService.currentUser?.email ?? 'admin@heartogether.com',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 10,
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
-                          );
-                        }
-                      },
-                    ),
-                    
-                    const SizedBox(height: 40),
-                    
-                    // Management Section
-                    Text(
-                      'Management',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    
-                    // Management Grid
-                    GridView.count(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisCount: columns,
-                      crossAxisSpacing: 20,
-                      mainAxisSpacing: 20,
-                      childAspectRatio: isDesktop ? 1.2 : 1.0,
-                      children: const [
-                        _EnhancedTile(
-                          title: 'Users', 
-                          icon: Icons.people, 
-                          route: '/users',
-                          gradient: AdminTheme.primaryGradient,
-                          description: 'Manage user accounts',
-                        ),
-                        _EnhancedTile(
-                          title: 'Community Posts', 
-                          icon: Icons.forum, 
-                          route: '/posts',
-                          gradient: AdminTheme.goldGradient,
-                          description: 'Moderate content',
-                        ),
-                        _EnhancedTile(
-                          title: 'Reports', 
-                          icon: Icons.report, 
-                          route: '/reports',
-                          gradient: LinearGradient(
-                            colors: [AdminTheme.buccaneer, AdminTheme.lividBrown],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
                           ),
-                          description: 'Handle user reports',
-                        ),
-                        _EnhancedTile(
-                          title: 'Analytics', 
-                          icon: Icons.analytics, 
-                          route: '/analytics',
-                          gradient: LinearGradient(
-                            colors: [AdminTheme.cadillac, AdminTheme.goldenGrass],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          description: 'View insights',
-                        ),
-                        _EnhancedTile(
-                          title: 'Settings', 
-                          icon: Icons.settings, 
-                          route: '/settings',
-                          gradient: LinearGradient(
-                            colors: [AdminTheme.lividBrown, AdminTheme.buccaneer],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          description: 'App configuration',
-                        ),
-                        _EnhancedTile(
-                          title: 'Backup', 
-                          icon: Icons.backup, 
-                          route: '/backup',
-                          gradient: LinearGradient(
-                            colors: [AdminTheme.ronchi, AdminTheme.goldenGrass],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          description: 'Data management',
                         ),
                       ],
                     ),
-                    
-                    const SizedBox(height: 40),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    leading: const Icon(Icons.logout, color: Colors.white70),
+                    title: const Text('Logout', style: TextStyle(color: Colors.white70)),
+                    dense: true,
+                    onTap: () {
+                      Navigator.pop(context); // Close drawer first
+                      _handleLogout();
+                    },
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -279,180 +301,475 @@ class DashboardScreen extends StatelessWidget {
       ),
     );
   }
-}
 
-// Enhanced Stats Card Widget for Admin Dashboard
-class _EnhancedStatsCard extends StatelessWidget {
-  final String title;
-  final String value;
-  final IconData icon;
-  final LinearGradient gradient;
-  final String trend;
-  
-  const _EnhancedStatsCard({
-    required this.title, 
-    required this.value, 
-    required this.icon,
-    required this.gradient,
-    required this.trend,
-  });
-  
-  @override
-  Widget build(BuildContext context) {
-    final isPositive = trend.startsWith('+');
-    
+  Widget _buildSidebar() {
     return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+      width: 280,
+      decoration: const BoxDecoration(
+        gradient: AdminTheme.primaryGradient,
         boxShadow: [
           BoxShadow(
-            color: AdminTheme.lividBrown.withValues(alpha: 0.1),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: Colors.black12,
+            blurRadius: 10,
+            offset: Offset(2, 0),
           ),
         ],
       ),
-      child: Card(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: AdminTheme.cardGradient,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Padding(
+      child: Column(
+        children: [
+          Container(
             padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: const Column(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        gradient: gradient,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(icon, color: Colors.white, size: 24),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: isPositive 
-                          ? Colors.green.withValues(alpha: 0.1) 
-                          : Colors.red.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        trend,
-                        style: TextStyle(
-                          color: isPositive ? Colors.green : Colors.red,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                Icon(Icons.admin_panel_settings, size: 48, color: Colors.white),
+                SizedBox(height: 12),
                 Text(
-                  value, 
-                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                    color: AdminTheme.lividBrown, 
-                    fontWeight: FontWeight.w700,
+                  'HearTogether',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 4),
                 Text(
-                  title, 
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AdminTheme.buccaneer.withValues(alpha: 0.8),
+                  'Admin Panel',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 14,
                   ),
                 ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-// Enhanced Tile Widget for Admin Dashboard
-class _EnhancedTile extends StatelessWidget {
-  final String title; 
-  final IconData icon; 
-  final String route;
-  final LinearGradient gradient;
-  final String description;
-  
-  const _EnhancedTile({
-    required this.title, 
-    required this.icon, 
-    required this.route,
-    required this.gradient,
-    required this.description,
-  });
-  
-  @override 
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AdminTheme.lividBrown.withValues(alpha: 0.1),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+          const Divider(color: Colors.white24),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              itemCount: _navigationItems.length,
+              itemBuilder: (context, index) {
+                final item = _navigationItems[index];
+                final isSelected = _selectedIndex == index;
+                
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: isSelected ? Colors.white.withValues(alpha: 0.15) : null,
+                  ),
+                  child: ListTile(
+                    leading: Icon(
+                      item.icon, 
+                      color: isSelected ? Colors.white : Colors.white70,
+                      size: 24,
+                    ),
+                    title: Text(
+                      item.title,
+                      style: TextStyle(
+                        color: isSelected ? Colors.white : Colors.white70,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                    ),
+                    onTap: () {
+                      setState(() => _selectedIndex = index);
+                      context.go(item.route);
+                    },
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                const Divider(color: Colors.white24),
+                // Admin info section
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: Colors.white.withValues(alpha: 0.2),
+                        radius: 16,
+                        child: Icon(
+                          Icons.person,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              AdminAuthService.currentUser?.displayName ?? 'Admin',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              AdminAuthService.currentUser?.email ?? 'admin@heartogether.com',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 10,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  leading: const Icon(Icons.logout, color: Colors.white70),
+                  title: const Text('Logout', style: TextStyle(color: Colors.white70)),
+                  dense: true,
+                  onTap: _handleLogout,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => context.go(route),
-          borderRadius: BorderRadius.circular(24),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: AdminTheme.cardGradient,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: gradient,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Icon(icon, size: 32, color: Colors.white),
-                  ),
-                  const SizedBox(height: 16), 
-                  Text(
-                    title, 
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    description,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AdminTheme.buccaneer.withValues(alpha: 0.7),
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
+    );
+  }
+
+  Widget _buildMainContent() {
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildPageHeader(),
+                const SizedBox(height: 24),
+                _buildAnalyticsOverview(),
+                const SizedBox(height: 32),
+                _buildRecentActivity(),
+              ],
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildPageHeader() {
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Dashboard Overview',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AdminTheme.lividBrown,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Monitor and manage your HearTogether community',
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: AdminTheme.buccaneer.withValues(alpha: 0.7),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ElevatedButton.icon(
+          onPressed: () => setState(() {}),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Refresh'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AdminTheme.cadillac,
+            foregroundColor: Colors.white,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAnalyticsOverview() {
+    return FutureBuilder<AdminAnalytics>(
+      future: AdminFirebaseService.getAnalytics(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const AdminLoadingWidget(message: 'Loading analytics...');
+        }
+        
+        if (snapshot.hasError) {
+          return Container(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              'Error loading analytics: ${snapshot.error}',
+              style: const TextStyle(color: Colors.red),
+            ),
+          );
+        }
+        
+        final analytics = snapshot.data ?? AdminAnalytics(
+          totalUsers: 0,
+          activeUsers: 0,
+          newUsersToday: 0,
+          totalMatches: 0,
+          totalPosts: 0,
+          pendingReports: 0,
+          verifiedUsers: 0,
+          usersByGender: <String, int>{},
+          usersByHearingStatus: <String, int>{},
+          usersByLocation: <String, int>{},
+        );
+        
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Key Metrics',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: AdminTheme.lividBrown,
+              ),
+            ),
+            const SizedBox(height: 16),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth > 1200;
+                final isMedium = constraints.maxWidth > 800;
+                final cardCount = isWide ? 4 : (isMedium ? 3 : 2);
+                
+                return GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: cardCount,
+                  crossAxisSpacing: 16,
+                  mainAxisSpacing: 16,
+                  childAspectRatio: isWide ? 3.5 : (isMedium ? 2.8 : 2.5),
+                  children: [
+                    _buildStatsCard(
+                      'Total Users', 
+                      analytics.totalUsers.toString(), 
+                      Icons.people,
+                      AdminTheme.primaryGradient,
+                      '+${analytics.newUsersToday} today',
+                    ),
+                    _buildStatsCard(
+                      'Active Matches', 
+                      analytics.totalMatches.toString(), 
+                      Icons.favorite,
+                      const LinearGradient(
+                        colors: [AdminTheme.cadillac, AdminTheme.goldenGrass],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      'Active connections',
+                    ),
+                    _buildStatsCard(
+                      'Community Posts', 
+                      analytics.totalPosts.toString(), 
+                      Icons.forum,
+                      AdminTheme.lightGradient,
+                      'User content',
+                    ),
+                    _buildStatsCard(
+                      'Pending Reports', 
+                      analytics.pendingReports.toString(), 
+                      Icons.report,
+                      const LinearGradient(
+                        colors: [AdminTheme.buccaneer, AdminTheme.lividBrown],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      'Need attention',
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildStatsCard(String title, String value, IconData icon, LinearGradient gradient, String trend) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: AdminTheme.cardGradient,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AdminTheme.champagne, width: 0.5),
+        boxShadow: [
+          BoxShadow(
+            color: AdminTheme.lividBrown.withValues(alpha: 0.05),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              gradient: gradient,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Icon(icon, color: Colors.white, size: 16),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                    color: AdminTheme.lividBrown,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AdminTheme.buccaneer.withValues(alpha: 0.7),
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            trend,
+            style: TextStyle(
+              fontSize: 10,
+              color: trend.startsWith('+') ? Colors.green : AdminTheme.buccaneer,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+
+
+  Widget _buildRecentActivity() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Recent Activity',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: AdminTheme.lividBrown,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: AdminTheme.cardGradient,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AdminTheme.champagne, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: AdminTheme.lividBrown.withValues(alpha: 0.1),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              _buildActivityItem(
+                'New user registration',
+                'John Doe joined the community',
+                Icons.person_add,
+                '2 minutes ago',
+              ),
+              const Divider(),
+              _buildActivityItem(
+                'Match created',
+                'Sarah and Mike connected',
+                Icons.favorite,
+                '15 minutes ago',
+              ),
+              const Divider(),
+              _buildActivityItem(
+                'Report submitted',
+                'Inappropriate content reported',
+                Icons.report,
+                '1 hour ago',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActivityItem(String title, String description, IconData icon, String time) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AdminTheme.cadillac.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: AdminTheme.cadillac, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AdminTheme.lividBrown,
+                  ),
+                ),
+                Text(
+                  description,
+                  style: TextStyle(
+                    color: AdminTheme.buccaneer.withValues(alpha: 0.7),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            time,
+            style: TextStyle(
+              color: AdminTheme.buccaneer.withValues(alpha: 0.6),
+              fontSize: 12,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -22,11 +22,15 @@ A complete inclusive matrimony/dating app for the hearing-impaired community wit
   - Profile preferences and filtering
 
 ### Admin Dashboard (Flutter Web)
-- User management and moderation
-- Community post management
-- Reports and content moderation
-- Analytics dashboard
-- Real-time data management
+- **Secure Authentication**: Email/password login with admin role verification
+- **User Management**: Complete CRUD operations with verification toggle and ban/unban functionality
+- **Match Management**: View, filter, and delete matches with detailed information cards
+- **Community Post Management**: Moderate posts, view analytics, and manage content
+- **Reports Management**: Handle user reports with status tracking and admin notes
+- **Analytics Dashboard**: Real-time statistics and data visualization
+- **Sample Data Generation**: One-click generation of test data for development
+- **Responsive Design**: Modern UI with Shadcn-inspired components
+- **Logout Functionality**: Secure session management with confirmation dialogs
 
 ## 🎨 Design System
 
@@ -149,7 +153,7 @@ flutter run -d ios      # iOS
 **Admin Dashboard:**
 ```bash
 cd apps/heartogether_admin
-flutter run -d chrome
+flutter run -d chrome --web-port=8080
 ```
 
 ## 📱 App Flow
@@ -218,9 +222,21 @@ flutter run -d chrome
 ### Admin Dashboard
 - Deploy to Firebase Hosting or Netlify
 - Restrict access with Firebase Auth admin claims
+- Access at `http://localhost:8080` during development
+- **Admin Credentials**: Create admin accounts through the signup screen
 
 ## 🚀 Recent Updates
 
+### Admin Panel Enhancements (Latest)
+- **Secure Authentication System**: Implemented email/password authentication with admin role verification
+- **Enhanced Match Management**: Added detailed match cards with user avatars, status indicators, and action buttons
+- **Firebase Integration Fixes**: Resolved "Cannot send Null" errors with comprehensive null handling
+- **Improved Data Display**: Enhanced match screen with more data rows and better visual layout
+- **Sample Data Generation**: Fixed match data structure to align with AdminMatch model
+- **Logout Functionality**: Added logout buttons in app bar, sidebar, and mobile drawer with confirmation dialogs
+- **Error Handling**: Added comprehensive logging and error isolation for better debugging
+
+### Mobile App Updates
 - **Discover Screen Improvements**: Added preferences button to app bar, simplified action buttons (removed super like)
 - **Match Service**: Implemented like, skip, and super like functionality with Firebase integration
 - **Profile Management**: Enhanced profile completion flow with interests and bio sections

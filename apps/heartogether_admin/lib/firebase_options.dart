@@ -44,40 +44,41 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'your-web-api-key',
-    appId: '1:your-project-number:web:your-web-app-id',
-    messagingSenderId: 'your-sender-id',
-    projectId: 'heartogether-prod',
-    authDomain: 'heartogether-prod.firebaseapp.com',
-    storageBucket: 'heartogether-prod.appspot.com',
+    apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
+    appId: '1:103652842575:web:24ccaf6ffa3d52a7e61e3a',
+    messagingSenderId: '103652842575',
+    projectId: 'heartogether-d783e',
+    authDomain: 'heartogether-d783e.firebaseapp.com',
+    storageBucket: 'heartogether-d783e.firebasestorage.app',
+    measurementId: 'G-E7VG0NWECB',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'your-android-api-key',
-    appId: '1:your-project-number:android:your-android-app-id',
-    messagingSenderId: 'your-sender-id',
-    projectId: 'heartogether-prod',
-    authDomain: 'heartogether-prod.firebaseapp.com',
-    storageBucket: 'heartogether-prod.appspot.com',
+    apiKey: 'AIzaSyCtVNQETIupUQAY-AlWQgUxLHXtsiOs_lY',
+    appId: '1:103652842575:android:heartogether_admin_android',
+    messagingSenderId: '103652842575',
+    projectId: 'heartogether-d783e',
+    authDomain: 'heartogether-d783e.firebaseapp.com',
+    storageBucket: 'heartogether-d783e.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'your-ios-api-key',
-    appId: '1:your-project-number:ios:your-ios-app-id',
-    messagingSenderId: 'your-sender-id',
-    projectId: 'heartogether-prod',
-    authDomain: 'heartogether-prod.firebaseapp.com',
-    storageBucket: 'heartogether-prod.appspot.com',
+    apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
+    appId: '1:103652842575:ios:heartogether_admin_ios',
+    messagingSenderId: '103652842575',
+    projectId: 'heartogether-d783e',
+    authDomain: 'heartogether-d783e.firebaseapp.com',
+    storageBucket: 'heartogether-d783e.appspot.com',
     iosBundleId: 'com.example.heartogetherAdmin',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: 'your-macos-api-key',
-    appId: '1:your-project-number:ios:your-macos-app-id',
-    messagingSenderId: 'your-sender-id',
-    projectId: 'heartogether-prod',
-    authDomain: 'heartogether-prod.firebaseapp.com',
-    storageBucket: 'heartogether-prod.appspot.com',
+    apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
+    appId: '1:103652842575:ios:heartogether_admin_macos',
+    messagingSenderId: '103652842575',
+    projectId: 'heartogether-d783e',
+    authDomain: 'heartogether-d783e.firebaseapp.com',
+    storageBucket: 'heartogether-d783e.appspot.com',
     iosBundleId: 'com.example.heartogetherAdmin',
   );
 }

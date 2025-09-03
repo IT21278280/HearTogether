@@ -278,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Switch(
             value: value,
             onChanged: onChanged,
-            activeColor: AdminTheme.goldenGrass,
+            activeThumbColor: AdminTheme.goldenGrass,
           ),
         ],
       ),
@@ -310,7 +310,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SizedBox(
             width: 150,
             child: DropdownButtonFormField<String>(
-              value: value,
+              initialValue: value,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),

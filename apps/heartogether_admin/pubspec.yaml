@@ -22,10 +22,10 @@ dependencies:
   flutter_riverpod: ^2.5.1
   
   # Firebase
-  firebase_core: ^3.3.0
-  firebase_auth: ^5.1.2
-  cloud_firestore: ^5.2.1
-  firebase_storage: ^12.1.2
+  firebase_core: ^3.7.0
+  firebase_auth: ^5.3.0
+  cloud_firestore: ^5.4.0
+  firebase_storage: ^12.3.0
   
   # Admin UI
   data_table_2: ^2.5.15
