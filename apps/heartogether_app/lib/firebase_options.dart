@@ -45,15 +45,16 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
-    appId: '1:103652842575:web:heartogether_web_app',
+    appId: '1:103652842575:web:24ccaf6ffa3d52a7e61e3a',
     messagingSenderId: '103652842575',
     projectId: 'heartogether-d783e',
     authDomain: 'heartogether-d783e.firebaseapp.com',
-    storageBucket: 'heartogether-d783e.appspot.com',
+    storageBucket: 'heartogether-d783e.firebasestorage.app',
+    measurementId: 'G-E7VG0NWECB',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyCtVNQETIupUQAY-AlWQgUxLHXtsiOs_lY',
+    apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
     appId: '1:103652842575:android:6bf798245a187387e61e3a',
     messagingSenderId: '103652842575',
     projectId: 'heartogether-d783e',
@@ -63,21 +64,21 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
-    appId: '1:103652842575:ios:heartogether_ios_app',
+    appId: '1:103652842575:android:6bf798245a187387e61e3a',
     messagingSenderId: '103652842575',
     projectId: 'heartogether-d783e',
     authDomain: 'heartogether-d783e.firebaseapp.com',
-    storageBucket: 'heartogether-d783e.appspot.com',
-    iosBundleId: 'com.example.heartogetherApp',
+    storageBucket: 'heartogether-d783e.firebasestorage.app',
+    iosBundleId: 'com.example.heartogether_app',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
-    appId: '1:103652842575:ios:heartogether_macos_app',
+    appId: '1:103652842575:android:6bf798245a187387e61e3a',
     messagingSenderId: '103652842575',
     projectId: 'heartogether-d783e',
     authDomain: 'heartogether-d783e.firebaseapp.com',
-    storageBucket: 'heartogether-d783e.appspot.com',
-    iosBundleId: 'com.example.heartogetherApp',
+    storageBucket: 'heartogether-d783e.firebasestorage.app',
+    iosBundleId: 'com.example.heartogether_app',
   );
 }

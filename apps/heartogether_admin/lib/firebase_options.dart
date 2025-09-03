@@ -54,8 +54,8 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyCtVNQETIupUQAY-AlWQgUxLHXtsiOs_lY',
-    appId: '1:103652842575:android:heartogether_admin_android',
+    apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
+    appId: '1:103652842575:android:6bf798245a187387e61e3a',
     messagingSenderId: '103652842575',
     projectId: 'heartogether-d783e',
     authDomain: 'heartogether-d783e.firebaseapp.com',
@@ -64,21 +64,21 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
-    appId: '1:103652842575:ios:heartogether_admin_ios',
+    appId: '1:103652842575:android:6bf798245a187387e61e3a',
     messagingSenderId: '103652842575',
     projectId: 'heartogether-d783e',
     authDomain: 'heartogether-d783e.firebaseapp.com',
-    storageBucket: 'heartogether-d783e.appspot.com',
-    iosBundleId: 'com.example.heartogetherAdmin',
+    storageBucket: 'heartogether-d783e.firebasestorage.app',
+    iosBundleId: 'com.example.heartogether_app',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyC4Ib-QherG0KnKUqqGeHgZ3VbXqNHQD10',
-    appId: '1:103652842575:ios:heartogether_admin_macos',
+    appId: '1:103652842575:android:6bf798245a187387e61e3a',
     messagingSenderId: '103652842575',
     projectId: 'heartogether-d783e',
     authDomain: 'heartogether-d783e.firebaseapp.com',
-    storageBucket: 'heartogether-d783e.appspot.com',
-    iosBundleId: 'com.example.heartogetherAdmin',
+    storageBucket: 'heartogether-d783e.firebasestorage.app',
+    iosBundleId: 'com.example.heartogether_app',
   );
 }

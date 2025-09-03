@@ -16,10 +16,11 @@ void main() async {
     statusBarColor: Colors.transparent,
   ));
   
+  // Initialize Firebase with timeout for faster startup
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
-    );
+    ).timeout(const Duration(seconds: 10));
     if (kDebugMode) {
       debugPrint('Firebase initialized successfully');
     }
@@ -27,7 +28,7 @@ void main() async {
     if (kDebugMode) {
       debugPrint('Firebase initialization error: $e');
     }
-    // Continue without Firebase for development
+    // Continue without Firebase - app will handle this gracefully
   }
   
   runApp(const ProviderScope(child: HearTogetherApp()));

@@ -6,13 +6,24 @@ service cloud.firestore {
     function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
     function isSampleData(uid) { return uid.matches('sample_user_.*'); }
     function isValidUser() { return isSignedIn() && request.auth.uid != null; }
+    function isAdmin() { 
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true;
+    }
 
-    // Users collection - strict authentication required
+    // Admin collection - allow admin creation and self-management
+    match /admins/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Users collection - admin can manage all, users can manage own
     match /users/{uid} {
-      allow read: if isSignedIn();
-      allow create: if isOwner(uid) || (isSignedIn() && isSampleData(uid));
-      allow update: if isOwner(uid) || (isSignedIn() && isSampleData(uid));
-      allow delete: if isOwner(uid);
+      allow read: if isAdmin();
+      allow create: if isAdmin() || isSampleData(uid);
+      allow update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
     }
 
     // Profiles collection - same as users for consistency
@@ -37,41 +48,48 @@ service cloud.firestore {
       allow update: if isSignedIn();
     }
 
-    // Matches collection - participants can read/write their matches
+    // Matches collection - admin can manage all
     match /matches/{matchId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn();
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
 
-    // User preferences - only owner can access
+    // User preferences - admin can access
     match /user_preferences/{uid} {
-      allow read, write: if isOwner(uid);
-      allow create: if isOwner(uid);
+      allow read, write: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid) || isAdmin();
     }
 
-    // Conversations - participants only
+    // Conversations - admin can access
     match /conversations/{convId} {
-      allow read, write: if isSignedIn();
-      allow create: if isSignedIn();
+      allow read, write: if isAdmin();
+      allow create: if isAdmin();
       match /messages/{msgId} {
-        allow read, write: if isSignedIn();
-        allow create: if isSignedIn();
+        allow read, write: if isAdmin();
+        allow create: if isAdmin();
       }
     }
 
-    // Community posts - read for all, write for authenticated
+    // Community posts - admin can manage all
+    match /posts/{postId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+    
     match /community_posts/{postId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update, delete: if isSignedIn() && request.auth.uid == resource.data.authorId;
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if isAdmin();
     }
 
-    // Reports - authenticated users only
+    // Reports - admin can manage all
     match /reports/{id} {
-      allow create: if isSignedIn();
-      allow read, update: if isSignedIn();
+      allow create: if isAdmin();
+      allow read, update, delete: if isAdmin();
     }
 
     // Calls - participants only
